@@ -1,5 +1,5 @@
 import type { AppData, ISODate, Supplement } from '../types';
-import { addDays, parseISO, todayISO } from './date';
+import { addDays, daysBetween, todayISO } from './date';
 
 /** Days that count toward the study streak: any day with focus time or study log. */
 export function studyDays(data: AppData): Set<ISODate> {
@@ -35,7 +35,9 @@ export function computeStreak(data: AppData): StreakInfo {
   let run = 0;
   let prev: ISODate | null = null;
   for (const d of sorted) {
-    if (prev && parseISO(d).getTime() - parseISO(prev).getTime() === 86_400_000) {
+    // Use daysBetween rather than an exact 86.4M ms comparison: DST days are
+    // 23h or 25h long, which would otherwise read as a broken streak.
+    if (prev && daysBetween(prev, d) === 1) {
       run++;
     } else {
       run = 1;
@@ -83,9 +85,9 @@ export function supplementPhase(
   if (!supp.cycle) return null;
   const { onWeeks, offWeeks, startDate } = supp.cycle;
   const cycleWeeks = onWeeks + offWeeks;
-  const elapsedDays = Math.floor(
-    (parseISO(day).getTime() - parseISO(startDate).getTime()) / 86_400_000,
-  );
+  // daysBetween rounds, so a DST-shortened day cannot drop the count by one and
+  // shift every later phase boundary a day late.
+  const elapsedDays = daysBetween(startDate, day);
   if (elapsedDays < 0) {
     return { on: false, weekInCycle: 0, cycleWeeks, daysLeftInPhase: -elapsedDays };
   }
